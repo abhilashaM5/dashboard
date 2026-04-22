@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Real-Time Flight Assistant · Project Showcase</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Bebas+Neue&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #040d18;
+    --surface: #071628;
+    --surface2: #0a1e35;
+    --amber: #f5a623;
+    --cyan: #00d4ff;
+    --green: #00ff8c;
+    --red: #ff4560;
+    --text: #c8dff5;
+    --muted: #4a6a8a;
+    --border: #0e2a45;
+    --mono: 'Share Tech Mono', monospace;
+    --display: 'Bebas Neue', sans-serif;
+    --body: 'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--body);
+    overflow-x: hidden;
+    cursor: none;
+  }
+
+  /* Custom cursor */
+  .cursor {
+    position: fixed;
+    width: 10px; height: 10px;
+    background: var(--cyan);
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 9999;
+    transform: translate(-50%, -50%);
+    transition: transform 0.1s, width 0.2s, height 0.2s, background 0.2s;
+    mix-blend-mode: screen;
+  }
+  .cursor-ring {
+    position: fixed;
+    width: 32px; height: 32px;
+    border: 1px solid var(--cyan);
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 9998;
+    transform: translate(-50%, -50%);
+    transition: transform 0.15s ease, width 0.3s, height 0.3s;
+    opacity: 0.5;
+  }
+
+  /* Radar canvas */
+  #radar-canvas {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    opacity: 0.07;
+    z-index: 0;
+  }
+
+  /* Noise overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='1'/%3E%3C/svg%3E");
+    opacity: 0.03;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .page-wrap { position: relative; z-index: 2; }
+
+  /* ── NAV ── */
+  nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.2rem 3rem;
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0;
+    background: rgba(4,13,24,0.85);
+    backdrop-filter: blur(12px);
+    z-index: 100;
+  }
+  .nav-logo {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--cyan);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+  .nav-logo span { color: var(--amber); }
+  .nav-links {
+    display: flex; gap: 2rem;
+    list-style: none;
+  }
+  .nav-links a {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+    text-decoration: none;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    transition: color 0.2s;
+  }
+  .nav-links a:hover { color: var(--cyan); }
+  .status-pill {
+    display: flex; align-items: center; gap: 0.5rem;
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--green);
+    letter-spacing: 0.1em;
+  }
+  .status-dot {
+    width: 6px; height: 6px;
+    background: var(--green);
+    border-radius: 50%;
+    animation: blink 1.5s infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+
+  /* ── HERO ── */
+  .hero {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 6rem 3rem 4rem;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4rem;
+    max-width: 1200px;
+    width: 100%;
+    align-items: center;
+  }
+
+  .flight-tag {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--amber);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    margin-bottom: 1.2rem;
+    opacity: 0;
+    animation: fadeUp 0.6s 0.2s forwards;
+  }
+
+  .hero-title {
+    font-family: var(--display);
+    font-size: clamp(3.5rem, 7vw, 7rem);
+    line-height: 0.95;
+    letter-spacing: 0.02em;
+    color: #fff;
+    opacity: 0;
+    animation: fadeUp 0.7s 0.4s forwards;
+  }
+  .hero-title .accent { color: var(--cyan); }
+  .hero-title .accent2 { color: var(--amber); }
+
+  .hero-sub {
+    font-size: 1rem;
+    color: var(--muted);
+    line-height: 1.7;
+    margin-top: 1.5rem;
+    max-width: 480px;
+    opacity: 0;
+    animation: fadeUp 0.7s 0.6s forwards;
+    font-weight: 300;
+  }
+
+  .hero-cta {
+    display: flex; gap: 1rem;
+    margin-top: 2.5rem;
+    opacity: 0;
+    animation: fadeUp 0.7s 0.8s forwards;
+  }
+  .btn-primary {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    background: var(--cyan);
+    color: var(--bg);
+    border: none;
+    padding: 0.85rem 2rem;
+    cursor: none;
+    font-weight: 700;
+    transition: background 0.2s, transform 0.1s;
+    text-decoration: none;
+    display: inline-block;
+  }
+  .btn-primary:hover { background: #fff; transform: translateY(-2px); }
+  .btn-ghost {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 0.85rem 2rem;
+    cursor: none;
+    transition: border-color 0.2s, color 0.2s, transform 0.1s;
+    text-decoration: none;
+    display: inline-block;
+  }
+  .btn-ghost:hover { border-color: var(--amber); color: var(--amber); transform: translateY(-2px); }
+
+  @keyframes fadeUp {
+    from { opacity:0; transform: translateY(24px); }
+    to   { opacity:1; transform: translateY(0); }
+  }
+
+  /* Flight board widget */
+  .flight-board {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 1.5rem;
+    position: relative;
+    opacity: 0;
+    animation: fadeUp 0.8s 1s forwards;
+  }
+  .flight-board::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--cyan), var(--amber), transparent);
+  }
+  .board-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 1.2rem;
+    padding-bottom: 0.8rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .board-title {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+  .board-time {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--cyan);
+    letter-spacing: 0.1em;
+  }
+  .flight-row {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr 1fr 0.8fr;
+    gap: 0.5rem;
+    padding: 0.65rem 0;
+    border-bottom: 1px solid rgba(14,42,69,0.5);
+    align-items: center;
+    animation: slideIn 0.5s both;
+  }
+  .flight-row:nth-child(2) { animation-delay: 1.2s; }
+  .flight-row:nth-child(3) { animation-delay: 1.4s; }
+  .flight-row:nth-child(4) { animation-delay: 1.6s; }
+  .flight-row:nth-child(5) { animation-delay: 1.8s; }
+  @keyframes slideIn {
+    from { opacity:0; transform: translateX(-10px); }
+    to   { opacity:1; transform: translateX(0); }
+  }
+  .flight-label {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 0.8rem;
+    display: grid;
+    grid-template-columns: 1fr 1.2fr 1fr 0.8fr;
+    gap: 0.5rem;
+  }
+  .fl-num { font-family: var(--mono); font-size: 0.8rem; color: var(--amber); font-weight: 700; }
+  .fl-route { font-family: var(--mono); font-size: 0.72rem; color: var(--text); }
+  .fl-time { font-family: var(--mono); font-size: 0.72rem; color: var(--muted); }
+  .badge {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.08em;
+    padding: 0.2rem 0.5rem;
+    border-radius: 2px;
+    text-transform: uppercase;
+    display: inline-block;
+  }
+  .badge-on-time { background: rgba(0,255,140,0.12); color: var(--green); border: 1px solid rgba(0,255,140,0.25); }
+  .badge-delayed  { background: rgba(245,166,35,0.12); color: var(--amber); border: 1px solid rgba(245,166,35,0.25); }
+  .badge-boarding { background: rgba(0,212,255,0.12); color: var(--cyan); border: 1px solid rgba(0,212,255,0.25); }
+  .badge-landed   { background: rgba(74,106,138,0.15); color: var(--muted); border: 1px solid var(--border); }
+
+  .ai-query-box {
+    margin-top: 1.5rem;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    padding: 1rem;
+    border-left: 3px solid var(--cyan);
+  }
+  .ai-label {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--cyan);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 0.5rem;
+  }
+  .ai-text {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--text);
+    line-height: 1.6;
+  }
+  .ai-cursor {
+    display: inline-block;
+    width: 8px; height: 13px;
+    background: var(--cyan);
+    margin-left: 2px;
+    animation: blink 1s infinite;
+    vertical-align: text-bottom;
+  }
+
+  /* ── SECTION BASE ── */
+  section {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 5rem 3rem;
+  }
+
+  .section-label {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--amber);
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    margin-bottom: 1rem;
+  }
+  .section-title {
+    font-family: var(--display);
+    font-size: clamp(2.5rem, 5vw, 4.5rem);
+    color: #fff;
+    line-height: 1;
+    letter-spacing: 0.03em;
+    margin-bottom: 3rem;
+  }
+  .section-title span { color: var(--cyan); }
+
+  /* ── ARCHITECTURE ── */
+  .arch-section { border-top: 1px solid var(--border); }
+
+  .arch-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.5rem;
+  }
+
+  .arch-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 1.8rem;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s, transform 0.3s;
+    cursor: none;
+  }
+  .arch-card::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 0;
+    background: linear-gradient(0deg, rgba(0,212,255,0.05), transparent);
+    transition: height 0.3s;
+  }
+  .arch-card:hover { border-color: var(--cyan); transform: translateY(-4px); }
+  .arch-card:hover::after { height: 100%; }
+  .arch-card:nth-child(2):hover { border-color: var(--amber); }
+  .arch-card:nth-child(2)::after { background: linear-gradient(0deg, rgba(245,166,35,0.05), transparent); }
+  .arch-card:nth-child(3):hover { border-color: var(--green); }
+  .arch-card:nth-child(4):hover { border-color: var(--amber); }
+  .arch-card:nth-child(5):hover { border-color: var(--cyan); }
+  .arch-card:nth-child(6):hover { border-color: var(--green); }
+
+  .arch-icon {
+    font-size: 1.8rem;
+    margin-bottom: 1rem;
+    display: block;
+  }
+  .arch-card-title {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--cyan);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 0.8rem;
+  }
+  .arch-card:nth-child(2) .arch-card-title { color: var(--amber); }
+  .arch-card:nth-child(3) .arch-card-title { color: var(--green); }
+  .arch-card:nth-child(4) .arch-card-title { color: var(--amber); }
+  .arch-card:nth-child(5) .arch-card-title { color: var(--cyan); }
+  .arch-card:nth-child(6) .arch-card-title { color: var(--green); }
+
+  .arch-card p {
+    font-size: 0.88rem;
+    color: var(--muted);
+    line-height: 1.7;
+    font-weight: 300;
+  }
+  .arch-tags {
+    display: flex; flex-wrap: wrap; gap: 0.4rem;
+    margin-top: 1.2rem;
+  }
+  .arch-tag {
+    font-family: var(--mono);
+    font-size: 0.58rem;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    padding: 0.2rem 0.5rem;
+    text-transform: uppercase;
+  }
+
+  /* ── TECH STACK ── */
+  .stack-section { border-top: 1px solid var(--border); }
+
+  .stack-flow {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    position: relative;
+  }
+  .stack-flow::before {
+    content: '';
+    position: absolute;
+    left: 120px; top: 0; bottom: 0;
+    width: 1px;
+    background: linear-gradient(180deg, var(--cyan), var(--amber), var(--green), transparent);
+    opacity: 0.3;
+  }
+
+  .stack-item {
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    gap: 2rem;
+    padding: 1.5rem 0;
+    border-bottom: 1px solid rgba(14,42,69,0.4);
+    align-items: start;
+  }
+  .stack-layer {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding-top: 0.2rem;
+    text-align: right;
+    padding-right: 2rem;
+  }
+  .stack-content {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+  .stack-name {
+    font-family: var(--display);
+    font-size: 1.6rem;
+    color: #fff;
+    letter-spacing: 0.05em;
+    line-height: 1;
+  }
+  .stack-desc {
+    font-size: 0.85rem;
+    color: var(--muted);
+    line-height: 1.6;
+    font-weight: 300;
+    max-width: 600px;
+  }
+  .stack-badges {
+    display: flex; flex-wrap: wrap; gap: 0.4rem;
+    margin-top: 0.3rem;
+  }
+  .sbadge {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.06em;
+    padding: 0.25rem 0.6rem;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    text-transform: uppercase;
+  }
+
+  /* ── HIGHLIGHTS ── */
+  .highlights-section { border-top: 1px solid var(--border); }
+
+  .highlights-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 2px;
+    background: var(--border);
+  }
+  .highlight-item {
+    background: var(--surface);
+    padding: 2.5rem;
+    position: relative;
+    overflow: hidden;
+    transition: background 0.3s;
+    cursor: none;
+  }
+  .highlight-item:hover { background: var(--surface2); }
+  .highlight-num {
+    font-family: var(--display);
+    font-size: 5rem;
+    color: var(--border);
+    position: absolute;
+    top: 1rem; right: 1.5rem;
+    line-height: 1;
+    transition: color 0.3s;
+  }
+  .highlight-item:hover .highlight-num { color: rgba(0,212,255,0.08); }
+  .highlight-title {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--cyan);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 0.8rem;
+  }
+  .highlight-item:nth-child(2) .highlight-title { color: var(--amber); }
+  .highlight-item:nth-child(3) .highlight-title { color: var(--green); }
+  .highlight-item:nth-child(4) .highlight-title { color: var(--amber); }
+  .highlight-text {
+    font-size: 0.92rem;
+    color: var(--text);
+    line-height: 1.75;
+    font-weight: 300;
+    max-width: 480px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* ── DEPLOYMENT BANNER ── */
+  .deploy-banner {
+    margin: 0 3rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 2.5rem 3rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2rem;
+    position: relative;
+    overflow: hidden;
+  }
+  .deploy-banner::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--amber), var(--cyan), transparent);
+  }
+  .deploy-banner::after {
+    content: 'AZURE';
+    position: absolute;
+    right: 3rem;
+    font-family: var(--display);
+    font-size: 8rem;
+    color: rgba(0,212,255,0.03);
+    top: 50%;
+    transform: translateY(-50%);
+    letter-spacing: 0.1em;
+    pointer-events: none;
+  }
+  .deploy-left { flex: 1; }
+  .deploy-label {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--amber);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    margin-bottom: 0.6rem;
+  }
+  .deploy-title {
+    font-family: var(--display);
+    font-size: 2.5rem;
+    color: #fff;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.8rem;
+  }
+  .deploy-desc {
+    font-size: 0.88rem;
+    color: var(--muted);
+    line-height: 1.7;
+    font-weight: 300;
+    max-width: 500px;
+  }
+  .deploy-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    min-width: 260px;
+  }
+  .deploy-step {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+  .step-num {
+    width: 22px; height: 22px;
+    border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.6rem;
+    color: var(--cyan);
+    flex-shrink: 0;
+  }
+
+  /* ── FOOTER ── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 2rem 3rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 4rem;
+  }
+  .footer-copy {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+  }
+  .footer-stack {
+    display: flex; gap: 0.6rem;
+  }
+  .footer-pill {
+    font-family: var(--mono);
+    font-size: 0.58rem;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    padding: 0.2rem 0.6rem;
+    letter-spacing: 0.06em;
+  }
+
+  /* ── DIVIDER LINE ── */
+  .full-divider {
+    width: 100%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--border), transparent);
+    margin: 0;
+  }
+
+  /* Scroll reveal */
+  .reveal { opacity: 0; transform: translateY(30px); transition: opacity 0.7s, transform 0.7s; }
+  .reveal.visible { opacity: 1; transform: none; }
+
+  @media (max-width: 900px) {
+    .hero-grid { grid-template-columns: 1fr; gap: 3rem; }
+    .arch-grid { grid-template-columns: 1fr 1fr; }
+    .highlights-grid { grid-template-columns: 1fr; }
+    nav { padding: 1rem 1.5rem; }
+    .nav-links { display: none; }
+    section { padding: 3rem 1.5rem; }
+    .deploy-banner { flex-direction: column; margin: 0 1.5rem; }
+    footer { flex-direction: column; gap: 1rem; text-align: center; }
+    .stack-flow::before { display: none; }
+    .stack-item { grid-template-columns: 1fr; gap: 0.5rem; }
+    .stack-layer { text-align: left; padding: 0; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="radar-canvas"></canvas>
+<div class="cursor" id="cursor"></div>
+<div class="cursor-ring" id="cursor-ring"></div>
+
+<div class="page-wrap">
+
+  <!-- NAV -->
+  <nav>
+    <div class="nav-logo">✈ <span>FlightAI</span> · Project Showcase</div>
+    <ul class="nav-links">
+      <li><a href="#architecture">Architecture</a></li>
+      <li><a href="#stack">Tech Stack</a></li>
+      <li><a href="#highlights">Highlights</a></li>
+      <li><a href="#deployment">Deployment</a></li>
+    </ul>
+    <div class="status-pill"><div class="status-dot"></div> SYSTEM OPERATIONAL</div>
+  </nav>
+
+  <!-- HERO -->
+  <div class="hero">
+    <div class="hero-grid">
+      <div class="hero-left">
+        <div class="flight-tag">▸ Project Showcase · Azure · .NET · AI</div>
+        <h1 class="hero-title">
+          REAL<br>
+          <span class="accent">TIME</span><br>
+          <span class="accent2">FLIGHT</span><br>
+          ASSISTANT
+        </h1>
+        <p class="hero-sub">
+          An AI-powered flight information system built with Microsoft Semantic Kernel, OpenAI GPT, and a full Azure serverless backend — from function-calling plugins to Key Vault secrets management.
+        </p>
+        <div class="hero-cta">
+          <a href="#architecture" class="btn-primary">Explore Architecture</a>
+          <a href="#highlights" class="btn-ghost">View Highlights</a>
+        </div>
+      </div>
+
+      <div class="hero-right">
+        <div class="flight-board">
+          <div class="board-header">
+            <span class="board-title">▸ Live Departures · AI-Monitored</span>
+            <span class="board-time" id="clock">00:00:00 UTC</span>
+          </div>
+          <div class="flight-label">
+            <span>Flight</span><span>Route</span><span>Dep. Time</span><span>Status</span>
+          </div>
+          <div class="flight-row">
+            <span class="fl-num">AI 101</span>
+            <span class="fl-route">BLR → DEL</span>
+            <span class="fl-time">06:45</span>
+            <span class="badge badge-on-time">On Time</span>
+          </div>
+          <div class="flight-row">
+            <span class="fl-num">SK 204</span>
+            <span class="fl-route">MUM → BOM</span>
+            <span class="fl-time">07:30</span>
+            <span class="badge badge-boarding">Boarding</span>
+          </div>
+          <div class="flight-row">
+            <span class="fl-num">EK 512</span>
+            <span class="fl-route">DEL → DXB</span>
+            <span class="fl-time">08:15</span>
+            <span class="badge badge-delayed">+22 min</span>
+          </div>
+          <div class="flight-row">
+            <span class="fl-num">6E 991</span>
+            <span class="fl-route">HYD → BLR</span>
+            <span class="fl-time">05:50</span>
+            <span class="badge badge-landed">Landed</span>
+          </div>
+
+          <div class="ai-query-box">
+            <div class="ai-label">▸ Semantic Kernel · GPT Response</div>
+            <div class="ai-text" id="ai-typewriter">Flight EK 512 is delayed by 22 minutes due to late aircraft rotation. Updated departure is 08:37 UTC. Gate D14.<div class="ai-cursor"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ARCHITECTURE -->
+  <section id="architecture" class="arch-section">
+    <div class="section-label reveal">▸ System Architecture</div>
+    <h2 class="section-title reveal">HOW IT'S <span>BUILT</span></h2>
+    <div class="arch-grid">
+      <div class="arch-card reveal">
+        <span class="arch-icon">🧠</span>
+        <div class="arch-card-title">LLM Orchestration</div>
+        <p>Semantic Kernel manages the full AI pipeline — routing natural language queries through GPT model calls, maintaining conversation context, and coordinating plugin execution.</p>
+        <div class="arch-tags">
+          <span class="arch-tag">Semantic Kernel</span>
+          <span class="arch-tag">OpenAI GPT</span>
+          <span class="arch-tag">Prompt Engineering</span>
+        </div>
+      </div>
+      <div class="arch-card reveal">
+        <span class="arch-icon">🔌</span>
+        <div class="arch-card-title">AI Plugin System</div>
+        <p>Custom SK plugins act as the bridge between LLM reasoning and live flight data APIs — demonstrating real-world function-calling and tool-use patterns in production.</p>
+        <div class="arch-tags">
+          <span class="arch-tag">Function Calling</span>
+          <span class="arch-tag">Tool Use</span>
+          <span class="arch-tag">REST APIs</span>
+        </div>
+      </div>
+      <div class="arch-card reveal">
+        <span class="arch-icon">⚡</span>
+        <div class="arch-card-title">Serverless Backend</div>
+        <p>Azure Functions provide the HTTP-triggered, event-driven backend — scaling automatically with demand, with zero infrastructure management overhead.</p>
+        <div class="arch-tags">
+          <span class="arch-tag">Azure Functions</span>
+          <span class="arch-tag">HTTP Triggers</span>
+          <span class="arch-tag">Serverless</span>
+        </div>
+      </div>
+      <div class="arch-card reveal">
+        <span class="arch-icon">🗄️</span>
+        <div class="arch-card-title">Cloud Storage</div>
+        <p>Azure Blob Storage persists flight data snapshots and AI conversation context — applying cloud-native storage patterns via the .NET SDK.</p>
+        <div class="arch-tags">
+          <span class="arch-tag">Blob Storage</span>
+          <span class="arch-tag">.NET SDK</span>
+          <span class="arch-tag">Context Persistence</span>
+        </div>
+      </div>
+      <div class="arch-card reveal">
+        <span class="arch-icon">🔐</span>
+        <div class="arch-card-title">Secrets Management</div>
+        <p>Azure Key Vault secures all API credentials — OpenAI keys, flight data API tokens — eliminating hardcoded secrets and enforcing least-privilege access.</p>
+        <div class="arch-tags">
+          <span class="arch-tag">Key Vault</span>
+          <span class="arch-tag">Zero Hardcoded Keys</span>
+          <span class="arch-tag">IAM</span>
+        </div>
+      </div>
+      <div class="arch-card reveal">
+        <span class="arch-icon">✍️</span>
+        <div class="arch-card-title">Prompt Engineering</div>
+        <p>Carefully crafted system and user prompts guide model behaviour, manage token context, and ensure structured, accurate responses to flight information queries.</p>
+        <div class="arch-tags">
+          <span class="arch-tag">System Prompts</span>
+          <span class="arch-tag">Context Management</span>
+          <span class="arch-tag">Structured Output</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="full-divider"></div>
+
+  <!-- TECH STACK -->
+  <section id="stack" class="stack-section">
+    <div class="section-label reveal">▸ Technology Stack</div>
+    <h2 class="section-title reveal">THE <span>TOOLS</span></h2>
+    <div class="stack-flow">
+      <div class="stack-item reveal">
+        <div class="stack-layer">AI Layer</div>
+        <div class="stack-content">
+          <div class="stack-name">SEMANTIC KERNEL</div>
+          <div class="stack-desc">Microsoft's open-source SDK for orchestrating LLM interactions. Used to register native plugins, manage kernel memory, and route function calls from natural language queries.</div>
+          <div class="stack-badges">
+            <span class="sbadge">Plugin Registration</span>
+            <span class="sbadge">Kernel Memory</span>
+            <span class="sbadge">Function Calling</span>
+          </div>
+        </div>
+      </div>
+      <div class="stack-item reveal">
+        <div class="stack-layer">LLM</div>
+        <div class="stack-content">
+          <div class="stack-name">OPENAI GPT</div>
+          <div class="stack-desc">GPT models power the natural language understanding — interpreting queries, generating structured flight responses, and deciding which plugin functions to invoke.</div>
+          <div class="stack-badges">
+            <span class="sbadge">GPT-4 / 3.5</span>
+            <span class="sbadge">Chat Completions</span>
+            <span class="sbadge">Tool Use</span>
+          </div>
+        </div>
+      </div>
+      <div class="stack-item reveal">
+        <div class="stack-layer">Compute</div>
+        <div class="stack-content">
+          <div class="stack-name">AZURE FUNCTIONS</div>
+          <div class="stack-desc">HTTP-triggered serverless functions host the assistant backend. Handles request routing, calls SK kernel, and returns AI-generated responses — no servers to manage.</div>
+          <div class="stack-badges">
+            <span class="sbadge">HTTP Triggers</span>
+            <span class="sbadge">Consumption Plan</span>
+            <span class="sbadge">Event-Driven</span>
+          </div>
+        </div>
+      </div>
+      <div class="stack-item reveal">
+        <div class="stack-layer">Runtime</div>
+        <div class="stack-content">
+          <div class="stack-name">C# · .NET CORE</div>
+          <div class="stack-desc">The entire backend is written in C# on .NET Core — idiomatic, strongly-typed, and leveraging official Azure + SK NuGet packages for full SDK integration.</div>
+          <div class="stack-badges">
+            <span class="sbadge">C# 12</span>
+            <span class="sbadge">.NET 8</span>
+            <span class="sbadge">Async/Await</span>
+          </div>
+        </div>
+      </div>
+      <div class="stack-item reveal">
+        <div class="stack-layer">Infrastructure</div>
+        <div class="stack-content">
+          <div class="stack-name">AZURE CLOUD</div>
+          <div class="stack-desc">Full Azure deployment — Blob Storage for persistence, Key Vault for secrets, and Functions for compute. Managed via Azure CLI and ARM templates.</div>
+          <div class="stack-badges">
+            <span class="sbadge">Blob Storage</span>
+            <span class="sbadge">Key Vault</span>
+            <span class="sbadge">Azure CLI</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="full-divider"></div>
+
+  <!-- HIGHLIGHTS -->
+  <section id="highlights" class="highlights-section" style="padding-bottom: 2rem;">
+    <div class="section-label reveal">▸ Key Learnings</div>
+    <h2 class="section-title reveal">WHAT I <span>BUILT</span></h2>
+  </section>
+  <div class="highlights-grid reveal">
+    <div class="highlight-item">
+      <div class="highlight-num">01</div>
+      <div class="highlight-title">LLM ↔ Tool Integration</div>
+      <p class="highlight-text">Learned how to wire LLM reasoning to real-world APIs via Semantic Kernel's plugin model. When a user asks "Is my flight delayed?", the kernel decides which function to call, passes structured args, and synthesises the result into a natural response.</p>
+    </div>
+    <div class="highlight-item">
+      <div class="highlight-num">02</div>
+      <div class="highlight-title">Serverless-First Thinking</div>
+      <p class="highlight-text">Built an entire AI backend without managing a single server. Azure Functions forced me to think in terms of stateless, event-driven units — a mindset that maps directly to modern cloud architecture patterns.</p>
+    </div>
+    <div class="highlight-item">
+      <div class="highlight-num">03</div>
+      <div class="highlight-title">Production Secrets Hygiene</div>
+      <p class="highlight-text">Zero API keys in code or config files. Every secret lives in Azure Key Vault, fetched at runtime via managed identity. This is the correct approach for any production system handling sensitive credentials.</p>
+    </div>
+    <div class="highlight-item">
+      <div class="highlight-num">04</div>
+      <div class="highlight-title">Prompt Engineering in Practice</div>
+      <p class="highlight-text">Discovered that system prompt design is as important as the code itself. Iterated on prompts to enforce structured JSON output, handle edge cases gracefully, and keep the model focused on the flight information domain.</p>
+    </div>
+  </div>
+
+  <!-- DEPLOYMENT BANNER -->
+  <div class="deploy-banner reveal" id="deployment" style="margin-top: 4rem;">
+    <div class="deploy-left">
+      <div class="deploy-label">▸ Azure Deployment Pipeline</div>
+      <div class="deploy-title">FULLY DEPLOYED ON AZURE</div>
+      <p class="deploy-desc">From local development to cloud production — the project covers the full deployment lifecycle: provisioning Azure resources, configuring Key Vault access policies, deploying Functions via CLI, and connecting all services end-to-end.</p>
+    </div>
+    <div class="deploy-steps">
+      <div class="deploy-step"><div class="step-num">1</div> az group create · Resource Group</div>
+      <div class="deploy-step"><div class="step-num">2</div> az keyvault create · Provision Vault</div>
+      <div class="deploy-step"><div class="step-num">3</div> az storage account create · Blob</div>
+      <div class="deploy-step"><div class="step-num">4</div> func azure functionapp publish</div>
+      <div class="deploy-step"><div class="step-num">5</div> Managed Identity · Key Vault Access</div>
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <footer>
+    <div class="footer-copy">✈ Real-Time Flight Information Assistant · Built with Azure + Semantic Kernel</div>
+    <div class="footer-stack">
+      <span class="footer-pill">C#</span>
+      <span class="footer-pill">.NET Core</span>
+      <span class="footer-pill">Azure</span>
+      <span class="footer-pill">OpenAI</span>
+      <span class="footer-pill">Semantic Kernel</span>
+    </div>
+  </footer>
+
+</div><!-- end page-wrap -->
+
+<script>
+  // Cursor
+  const cursor = document.getElementById('cursor');
+  const ring = document.getElementById('cursor-ring');
+  let mx = 0, my = 0, rx = 0, ry = 0;
+  document.addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; cursor.style.left = mx+'px'; cursor.style.top = my+'px'; });
+  function animateRing() { rx += (mx - rx) * 0.12; ry += (my - ry) * 0.12; ring.style.left = rx+'px'; ring.style.top = ry+'px'; requestAnimationFrame(animateRing); }
+  animateRing();
+
+  // Clock
+  function updateClock() {
+    const now = new Date();
+    const h = String(now.getUTCHours()).padStart(2,'0');
+    const m = String(now.getUTCMinutes()).padStart(2,'0');
+    const s = String(now.getUTCSeconds()).padStart(2,'0');
+    document.getElementById('clock').textContent = `${h}:${m}:${s} UTC`;
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  // Radar canvas
+  const canvas = document.getElementById('radar-canvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  let angle = 0;
+  const cx = canvas.width * 0.75, cy = canvas.height * 0.4;
+  const maxR = Math.min(canvas.width, canvas.height) * 0.45;
+
+  function drawRadar() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = 'rgba(0,212,255,0.5)';
+    ctx.lineWidth = 0.5;
+    for (let r = maxR/4; r <= maxR; r += maxR/4) {
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.moveTo(cx - maxR, cy); ctx.lineTo(cx + maxR, cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, cy - maxR); ctx.lineTo(cx, cy + maxR); ctx.stroke();
+
+    // Sweep
+    const gradient = ctx.createConicalGradient ? null : null;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    const sweep = ctx.createLinearGradient(0, 0, maxR, 0);
+    sweep.addColorStop(0, 'rgba(0,212,255,0.5)');
+    sweep.addColorStop(1, 'rgba(0,212,255,0)');
+    ctx.fillStyle = sweep;
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.arc(0,0,maxR,-0.3,0); ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    angle += 0.015;
+    requestAnimationFrame(drawRadar);
+  }
+  drawRadar();
+  window.addEventListener('resize', () => {
+    canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+  });
+
+  // Scroll reveal
+  const reveals = document.querySelectorAll('.reveal');
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); } });
+  }, { threshold: 0.1 });
+  reveals.forEach(el => observer.observe(el));
+
+  // Typewriter cycling
+  const queries = [
+    "Flight EK 512 is delayed by 22 minutes due to late aircraft rotation. Updated departure is 08:37 UTC. Gate D14.",
+    "AI 101 to Delhi is ON TIME. Boarding begins at Gate 7A in approximately 40 minutes.",
+    "No disruptions found for 6E 991. Flight landed at BLR 12 minutes ahead of schedule.",
+    "SK 204 is now boarding at Gate 3B. All passengers should proceed immediately."
+  ];
+  let qi = 0, ci = 0;
+  const tw = document.getElementById('ai-typewriter');
+  function typeNext() {
+    if (ci < queries[qi].length) {
+      tw.innerHTML = queries[qi].substring(0, ci+1) + '<div class="ai-cursor"></div>';
+      ci++;
+      setTimeout(typeNext, 28);
+    } else {
+      setTimeout(() => { qi = (qi+1) % queries.length; ci = 0; typeNext(); }, 3000);
+    }
+  }
+  setTimeout(typeNext, 2500);
+</script>
+</body>
+</html>
